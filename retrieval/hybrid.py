@@ -36,12 +36,23 @@ def hybrid_retrieve(
     Returns: a list of at most k dicts, each {recipe_id, name, score, context},
     ordered by fused score DESC.
     """
-    # TODO: Call vector_candidates(...) to get the top-k vector candidates.
+    # Guard against invalid or empty requests.
+    if k <= 0:
+        return []
 
-    # TODO: For each candidate, call expand_context(...) to gather its
-    #       1-hop structural context. Build a {recipe_id: context_dict} map.
+    # Step 1: Retrieve the top-k vector-similar recipe candidates.
+    vector_results = vector_candidates(driver, embedder, query, k=k)
 
-    # TODO: Call fuse(...) to combine vector + structural signals into a
-    #       single ranking, then return the top-k entries.
+    # Step 2: Gather 1-hop graph context for each vector candidate.
+    # The assignment allows one query per candidate because the fixture is small
+    # and k is limited, so this stays simple and readable.
+    contexts = {
+        result["recipe_id"]: expand_context(driver, result["recipe_id"])
+        for result in vector_results
+    }
 
-    raise NotImplementedError("hybrid_retrieve not implemented")
+    # Step 3: Fuse vector similarity with structural context completeness.
+    fused_results = fuse(vector_results, contexts)
+
+    # Step 4: Return at most k fused results.
+    return fused_results[:k]
